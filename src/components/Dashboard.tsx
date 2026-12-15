@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
 import { fetchDashboardData, deleteFragility, updateFragility, updateResponsavel, sendTestEmail, getDeadlines, saveDeadlines, addAcompanhamento, checkLiberacao, liberarEdicao, enviarAlertaPrazo, type CursoDestinatario } from '../lib/api';
 import { generatePdfHtml, sanitizeSearch, parseResponsaveis, serializeResponsaveis } from '../lib/utils';
 import { DIMENSIONS } from '../lib/constants';
@@ -118,6 +119,7 @@ export function Dashboard({ user, onNewRecord, onLogout, onEdit, onShowAlert, on
     const [selectedDimensao, setSelectedDimensao] = useState('');
     const [searchCourse, setSearchCourse] = useState('');
     const [selectedUnit, setSelectedUnit] = useState('');
+    const [selectedResponsavel, setSelectedResponsavel] = useState('');
     // PROE: ordenação pelo prazo ao clicar no cabeçalho; null mantém a ordem da planilha.
     const [ordemPrazo, setOrdemPrazo] = useState<'asc' | 'desc' | null>(null);
     const [showAutocomplete, setShowAutocomplete] = useState(false);
@@ -279,6 +281,9 @@ export function Dashboard({ user, onNewRecord, onLogout, onEdit, onShowAlert, on
             if (selectedUnit) {
                 filtered = filtered.filter(d => (d.curso || '').includes(`- ${selectedUnit}`));
             }
+            if (selectedResponsavel) {
+                filtered = filtered.filter(d => parseResponsaveis(d.responsavel).some(r => r.nome === selectedResponsavel));
+            }
         }
 
         if (selectedAno) {
@@ -304,10 +309,20 @@ export function Dashboard({ user, onNewRecord, onLogout, onEdit, onShowAlert, on
         }
 
         return filtered;
-    }, [data, user, isProe, searchCourse, selectedDimensao, selectedAno, selectedUnit, ordemPrazo]);
+    }, [data, user, isProe, searchCourse, selectedDimensao, selectedAno, selectedUnit, selectedResponsavel, ordemPrazo]);
+
+    // Opções do filtro de responsável (PROE): nomes presentes nos registros, mais frequentes primeiro.
+    const responsaveisDisponiveis = useMemo(() => {
+        const contagem = new Map<string, number>();
+        for (const d of data) for (const r of parseResponsaveis(d.responsavel)) contagem.set(r.nome, (contagem.get(r.nome) ?? 0) + 1);
+        return [...contagem.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR')).map(([nome]) => nome);
+    }, [data]);
 
     // Filtro por prazo: só no painel do coordenador; a PROE vê filteredData inteiro.
     const [filtroPrazo, setFiltroPrazo] = useState<'todos' | CategoriaPrazo>('todos');
+    // Troca de aba: a lista entra com um fade curto; sem animação se o sistema pede menos movimento.
+    const semMovimento = useReducedMotion();
+    const entradaLista = semMovimento ? {} : { initial: { opacity: 0, y: 4 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.18, ease: 'easeOut' as const } };
     const contagemPrazo = useMemo(() => {
         const c: Record<'todos' | CategoriaPrazo, number> = { todos: filteredData.length, vencidos: 0, proximos: 0, noPrazo: 0, encerrados: 0 };
         filteredData.forEach(d => { c[categoriaPrazo(d)]++; });
@@ -681,11 +696,15 @@ export function Dashboard({ user, onNewRecord, onLogout, onEdit, onShowAlert, on
                                             type="button"
                                             aria-pressed={ativo}
                                             onClick={() => { setFiltroPrazo(f.id); setCurrentPage(1); }}
-                                            className={`h-9 px-3.5 rounded-md border text-[13px] font-semibold flex items-center gap-2 transition-colors ${ativo ? 'bg-white border-uems-blue text-uems-blue' : 'bg-transparent border-rule text-ink-muted hover:border-[#B9C0CC] hover:text-ink'}`}
+                                            className={`relative h-9 px-3.5 rounded-md border text-[13px] font-semibold flex items-center gap-2 transition-colors ${ativo ? 'border-transparent text-uems-blue' : 'bg-transparent border-rule text-ink-muted hover:border-[#B9C0CC] hover:text-ink'}`}
                                         >
-                                            {f.cor && <span className="w-2 h-2 rounded-full" style={{ background: f.cor }} />}
-                                            {f.rotulo}
-                                            <span className="font-mono font-medium">{contagemPrazo[f.id]}</span>
+                                            {/* Fundo da aba ativa desliza de uma aba para a outra */}
+                                            {ativo && <motion.span layoutId="filtro-prazo-ativo" aria-hidden className="absolute -inset-px rounded-md bg-white border border-uems-blue" transition={semMovimento ? { duration: 0 } : { type: 'spring', bounce: 0.15, duration: 0.35 }} />}
+                                            <span className="relative flex items-center gap-2">
+                                                {f.cor && <span className="w-2 h-2 rounded-full" style={{ background: f.cor }} />}
+                                                {f.rotulo}
+                                                <span className="font-mono font-medium">{contagemPrazo[f.id]}</span>
+                                            </span>
                                         </button>
                                     );
                                 })}
@@ -719,6 +738,11 @@ export function Dashboard({ user, onNewRecord, onLogout, onEdit, onShowAlert, on
                             <select value={selectedDimensao} onChange={e => { setSelectedDimensao(e.target.value); setCurrentPage(1); }} className="input-uems text-sm py-2 px-3 w-auto min-w-[200px]">
                                 <option value="">Todas as Dimensões</option>
                                 {DIMENSIONS.map(d => <option key={d} value={d}>{d}</option>)}
+                            </select>
+
+                            <select value={selectedResponsavel} onChange={e => { setSelectedResponsavel(e.target.value); setCurrentPage(1); }} aria-label="Filtrar por responsável" className="input-uems text-sm py-2 px-3 w-auto min-w-[200px] max-w-[280px]">
+                                <option value="">Todos os Responsáveis</option>
+                                {responsaveisDisponiveis.map(n => <option key={n} value={n}>{n}</option>)}
                             </select>
 
                             <div className="flex-1 min-w-[250px] relative">
@@ -763,7 +787,7 @@ export function Dashboard({ user, onNewRecord, onLogout, onEdit, onShowAlert, on
                     {!isProe ? (
                     <>
                     {/* Celular: cartões no lugar da tabela */}
-                    <ul className="md:hidden divide-y divide-rule">
+                    <motion.ul key={filtroPrazo} {...entradaLista} className="md:hidden divide-y divide-rule">
                         {loading ? (
                             Array.from({ length: 3 }).map((_, i) => (
                                 <li key={i} className="p-4 flex flex-col gap-3" style={{ opacity: 1 - i * 0.2 }}>
@@ -824,7 +848,7 @@ export function Dashboard({ user, onNewRecord, onLogout, onEdit, onShowAlert, on
                                 </li>
                             );
                         })}
-                    </ul>
+                    </motion.ul>
                     <table className="hidden md:table app-table text-left w-full min-w-[900px]">
                         <thead>
                             <tr>
@@ -838,7 +862,7 @@ export function Dashboard({ user, onNewRecord, onLogout, onEdit, onShowAlert, on
                                 <th className="w-[190px] text-right">Ações</th>
                             </tr>
                         </thead>
-                        <tbody>
+                        <motion.tbody key={filtroPrazo} {...entradaLista}>
                             {loading ? (
                                 Array.from({ length: 5 }).map((_, i) => (
                                     <tr key={i} style={{ opacity: 1 - i * 0.12 }}>
@@ -930,7 +954,7 @@ export function Dashboard({ user, onNewRecord, onLogout, onEdit, onShowAlert, on
                                     </tr>
                                 );
                             })}
-                        </tbody>
+                        </motion.tbody>
                     </table>
                     </>
                     ) : (

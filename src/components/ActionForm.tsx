@@ -23,6 +23,23 @@ interface ActionFormProps {
     showAlert: (title: string, message: string) => void;
 }
 
+const RESPONSAVEIS_SUGERIDOS = [
+  'Coordenação',
+  'Colegiado do Curso',
+  'Comitê Docente Estruturante - CDE',
+  'Comitê de Gestão - CGE',
+  'Docentes do Curso',
+  'Gerência da Unidade',
+  'Gestão',
+  'Reitoria',
+  'PROE',
+  'PROAP',
+  'PRODHS',
+  'PROAFE',
+  'DINF - Diretoria de Informática',
+  'DINFRA - Diretoria de Infraestrutura',
+];
+
 const MAGIC_DADOS: Record<string, Partial<Fragility> & { responsaveis: string[] }> = {
     "Infraestrutura": {
         fragilidade: "Falta de referências bibliográficas",
@@ -493,7 +510,10 @@ export function ActionForm({ user, cart, onSaveToCart, onImportToCart, nImportad
                                 />
                             </Campo>
                         </div>
-                        <Campo id="responsavel" rotulo="Responsáveis" dica="Quem executa a ação; cada um marca a sua parte depois" erro={erros.responsavel} grupo>
+                        <Campo id="responsavel" rotulo="Responsáveis" dica="Escolha da lista ou digite; um por linha. Cada um marca a sua parte depois" erro={erros.responsavel} grupo>
+                            <datalist id="responsaveis-sugeridos">
+                                {RESPONSAVEIS_SUGERIDOS.map((s) => <option key={s} value={s} />)}
+                            </datalist>
                             <div className="flex flex-col gap-2">
                                 {responsaveis.map((r, index) => (
                                     <div key={index} className="flex gap-1">
@@ -504,7 +524,9 @@ export function ActionForm({ user, cart, onSaveToCart, onImportToCart, nImportad
                                             onChange={(e) => handleResponsavelNomeChange(index, e.target.value)}
                                             onFocus={() => handleMagicFocus('responsavel')}
                                             className={`${CLASSE_INPUT} flex-1${index === 0 ? invalido('responsavel') : ''}`}
-                                            placeholder="Ex.: Coordenação"
+                                            list="responsaveis-sugeridos"
+                                            autoComplete="off"
+                                            placeholder="Escolha da lista ou digite"
                                         />
                                         {responsaveis.length > 1 && (
                                             <button type="button" onClick={() => handleRemoveResponsavel(index)} aria-label={`Remover responsável ${index + 1}`} className="w-11 h-11 shrink-0 flex items-center justify-center rounded-md text-ink-muted hover:bg-slate-100 hover:text-ink transition-colors">
