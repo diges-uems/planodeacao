@@ -422,9 +422,10 @@ export function Dashboard({ user, onNewRecord, onLogout, onEdit, onShowAlert, on
             if (selectedResponsaveis.length) {
                 filtered = filtered.filter(d => parseResponsaveis(d.responsavel).some(r => selectedResponsaveis.includes(r.nome)));
             }
-            if (selectedStatus) {
-                filtered = filtered.filter(d => statusExibido(d).rotulo === selectedStatus);
-            }
+        }
+
+        if (selectedStatus) {
+            filtered = filtered.filter(d => statusExibido(d).rotulo === selectedStatus);
         }
 
         if (selectedAno) {
@@ -793,6 +794,11 @@ export function Dashboard({ user, onNewRecord, onLogout, onEdit, onShowAlert, on
                                 <select id="filtro-ano" value={selectedAno} onChange={e => { setSelectedAno(e.target.value); setCurrentPage(1); }} className="input-uems text-[13px] h-9 py-0 px-3 w-auto min-w-[160px]">
                                     <option value="">Todos os anos</option>
                                     {filterAnos.map(y => <option key={y} value={y}>{y}</option>)}
+                                </select>
+                                <label htmlFor="filtro-status" className="!mb-0 ml-2">Status</label>
+                                <select id="filtro-status" value={selectedStatus} onChange={e => { setSelectedStatus(e.target.value); setCurrentPage(1); }} className="input-uems text-[13px] h-9 py-0 px-3 w-auto min-w-[180px]">
+                                    <option value="">Todos os status</option>
+                                    {STATUS_FILTRO.map(s => <option key={s} value={s}>{s}</option>)}
                                 </select>
                             </div>
                         </div>
