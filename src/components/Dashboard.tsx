@@ -40,6 +40,143 @@ function getStatus(row: Fragility) {
     return row.statusAtual || (row.acompanhamentos && row.acompanhamentos.length > 0 ? row.acompanhamentos[row.acompanhamentos.length - 1].status : null);
 }
 
+const STATUS_FILTRO = ['Em execução', 'Aguardando parecer', 'Prazo prorrogado', 'Concluída', 'Não executada'];
+
+// Status que o selo mostra (mesma regra para o selo e para o filtro da PROE).
+function statusExibido(row: Fragility): { rotulo: string; cor: string; fundo: string } {
+    const status = getStatus(row);
+    const datePrazo = parseDate(row.prazo);
+    const now = new Date();
+    now.setHours(0,0,0,0);
+
+    let rotulo = 'Em execução';
+    let cor = 'var(--color-seal-pendente)';
+    let fundo = 'var(--color-seal-pendente-bg)';
+
+    if (status === 'Concluída') {
+        rotulo = 'Concluída';
+        cor = 'var(--color-seal-concluida)';
+        fundo = 'var(--color-seal-concluida-bg)';
+    } else if (status === 'Não executada') {
+        rotulo = 'Não executada';
+        cor = 'var(--color-seal-nao-executada)';
+        fundo = 'var(--color-seal-nao-executada-bg)';
+    } else if (status === 'Em execução' || status === 'Em Andamento') {
+        // Status declarado pelo coordenador tem precedência sobre o prazo vencido:
+        // quem registrou que está executando já deu satisfação sobre o andamento.
+        rotulo = 'Em execução';
+    } else if (datePrazo && datePrazo < now) {
+        rotulo = 'Aguardando parecer';
+        cor = 'var(--color-seal-aguardando)';
+        fundo = 'var(--color-seal-aguardando-bg)';
+    } else if (status === 'Prazo prorrogado') {
+        rotulo = 'Prazo prorrogado';
+        cor = 'var(--color-seal-prorrogado)';
+        fundo = 'var(--color-seal-prorrogado-bg)';
+    }
+    return { rotulo, cor, fundo };
+}
+
+type ResponsavelOpcao = { nome: string; qtd: number };
+
+// Combobox de múltipla escolha: digita para filtrar, Enter/clique adiciona, chips removem.
+function FiltroResponsaveis({ opcoes, selecionados, onChange }: { opcoes: ResponsavelOpcao[]; selecionados: string[]; onChange: (v: string[]) => void }) {
+    const [texto, setTexto] = useState('');
+    const [aberto, setAberto] = useState(false);
+    const [ativo, setAtivo] = useState(0);
+    const raiz = useRef<HTMLDivElement>(null);
+
+    const sugestoes = useMemo(() => {
+        const q = sanitizeSearch(texto);
+        return opcoes.filter(o => !selecionados.includes(o.nome) && sanitizeSearch(o.nome).includes(q));
+    }, [opcoes, selecionados, texto]);
+
+    useEffect(() => {
+        const fora = (e: MouseEvent) => { if (raiz.current && !raiz.current.contains(e.target as Node)) setAberto(false); };
+        document.addEventListener('mousedown', fora);
+        return () => document.removeEventListener('mousedown', fora);
+    }, []);
+
+    const adicionar = (nome: string) => {
+        onChange([...selecionados, nome]);
+        setTexto('');
+        setAtivo(0);
+    };
+
+    const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+        if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            setAberto(true);
+            setAtivo(i => Math.min(i + 1, sugestoes.length - 1));
+        } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            setAtivo(i => Math.max(i - 1, 0));
+        } else if (e.key === 'Enter') {
+            if (aberto && sugestoes[ativo]) { e.preventDefault(); adicionar(sugestoes[ativo].nome); }
+        } else if (e.key === 'Escape') {
+            setAberto(false);
+        } else if (e.key === 'Backspace' && !texto && selecionados.length) {
+            onChange(selecionados.slice(0, -1));
+        }
+    };
+
+    return (
+        <div ref={raiz} className="flex flex-col gap-2">
+            <div className="relative">
+                <input
+                    type="text"
+                    role="combobox"
+                    aria-expanded={aberto}
+                    aria-controls="lista-responsaveis"
+                    aria-activedescendant={aberto && sugestoes[ativo] ? `resp-opt-${ativo}` : undefined}
+                    aria-autocomplete="list"
+                    aria-label="Filtrar por responsável"
+                    value={texto}
+                    onChange={e => { setTexto(e.target.value); setAberto(true); setAtivo(0); }}
+                    onFocus={() => setAberto(true)}
+                    onKeyDown={onKeyDown}
+                    placeholder="Filtrar responsáveis…"
+                    className="input-uems text-sm py-2 px-3 w-full min-w-[240px]"
+                />
+                {aberto && (
+                    <ul id="lista-responsaveis" role="listbox" className="absolute z-50 w-full mt-1 bg-white border border-rule rounded-md shadow-lg max-h-60 overflow-y-auto divide-y divide-slate-100">
+                        {sugestoes.length > 0 ? sugestoes.map((o, i) => (
+                            <li
+                                key={o.nome}
+                                id={`resp-opt-${i}`}
+                                role="option"
+                                aria-selected={i === ativo}
+                                onMouseDown={e => e.preventDefault()}
+                                onClick={() => adicionar(o.nome)}
+                                onMouseEnter={() => setAtivo(i)}
+                                className={`px-4 py-2 cursor-pointer text-sm font-normal text-slate-700 flex items-center justify-between gap-3 transition-colors ${i === ativo ? 'bg-slate-50' : ''}`}
+                            >
+                                <span className="truncate">{o.nome}</span>
+                                <span className="font-mono text-xs text-ink-muted shrink-0">{o.qtd}</span>
+                            </li>
+                        )) : (
+                            <li className="px-4 py-2 text-sm text-slate-400 italic">Nenhum responsável encontrado</li>
+                        )}
+                    </ul>
+                )}
+            </div>
+            {selecionados.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                    {selecionados.map(nome => (
+                        <span key={nome} className="inline-flex items-center gap-1 rounded-full bg-[#F2F5FB] text-uems-blue text-xs pl-2.5 pr-1 py-0.5">
+                            {nome}
+                            <button type="button" aria-label={`Remover filtro ${nome}`} onClick={() => onChange(selecionados.filter(n => n !== nome))} className="w-4 h-4 rounded-full hover:bg-uems-blue/10 leading-none">×</button>
+                        </span>
+                    ))}
+                    {selecionados.length >= 2 && (
+                        <button type="button" onClick={() => onChange([])} className="text-xs text-uems-blue underline underline-offset-2 px-1">Limpar</button>
+                    )}
+                </div>
+            )}
+        </div>
+    );
+}
+
 function isFinalizado(row: Fragility) {
     const s = getStatus(row);
     return s === 'Concluída' || s === 'Não executada';
@@ -119,7 +256,8 @@ export function Dashboard({ user, onNewRecord, onLogout, onEdit, onShowAlert, on
     const [selectedDimensao, setSelectedDimensao] = useState('');
     const [searchCourse, setSearchCourse] = useState('');
     const [selectedUnit, setSelectedUnit] = useState('');
-    const [selectedResponsavel, setSelectedResponsavel] = useState('');
+    const [selectedResponsaveis, setSelectedResponsaveis] = useState<string[]>([]);
+    const [selectedStatus, setSelectedStatus] = useState('');
     // PROE: ordenação pelo prazo ao clicar no cabeçalho; null mantém a ordem da planilha.
     const [ordemPrazo, setOrdemPrazo] = useState<'asc' | 'desc' | null>(null);
     const [showAutocomplete, setShowAutocomplete] = useState(false);
@@ -281,8 +419,11 @@ export function Dashboard({ user, onNewRecord, onLogout, onEdit, onShowAlert, on
             if (selectedUnit) {
                 filtered = filtered.filter(d => (d.curso || '').includes(`- ${selectedUnit}`));
             }
-            if (selectedResponsavel) {
-                filtered = filtered.filter(d => parseResponsaveis(d.responsavel).some(r => r.nome === selectedResponsavel));
+            if (selectedResponsaveis.length) {
+                filtered = filtered.filter(d => parseResponsaveis(d.responsavel).some(r => selectedResponsaveis.includes(r.nome)));
+            }
+            if (selectedStatus) {
+                filtered = filtered.filter(d => statusExibido(d).rotulo === selectedStatus);
             }
         }
 
@@ -309,13 +450,13 @@ export function Dashboard({ user, onNewRecord, onLogout, onEdit, onShowAlert, on
         }
 
         return filtered;
-    }, [data, user, isProe, searchCourse, selectedDimensao, selectedAno, selectedUnit, selectedResponsavel, ordemPrazo]);
+    }, [data, user, isProe, searchCourse, selectedDimensao, selectedAno, selectedUnit, selectedResponsaveis, selectedStatus, ordemPrazo]);
 
     // Opções do filtro de responsável (PROE): nomes presentes nos registros, mais frequentes primeiro.
     const responsaveisDisponiveis = useMemo(() => {
         const contagem = new Map<string, number>();
         for (const d of data) for (const r of parseResponsaveis(d.responsavel)) contagem.set(r.nome, (contagem.get(r.nome) ?? 0) + 1);
-        return [...contagem.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR')).map(([nome]) => nome);
+        return [...contagem.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR')).map(([nome, qtd]) => ({ nome, qtd }));
     }, [data]);
 
     // Filtro por prazo: só no painel do coordenador; a PROE vê filteredData inteiro.
@@ -481,41 +622,10 @@ export function Dashboard({ user, onNewRecord, onLogout, onEdit, onShowAlert, on
     };
 
     const renderStatusBadge = (row: Fragility) => {
-        const status = getStatus(row);
-
-        const datePrazo = parseDate(row.prazo);
-        const now = new Date();
-        now.setHours(0,0,0,0);
-
-        let displayStatus = 'Em execução';
-        let sealColor = 'var(--color-seal-pendente)';
-        let sealBg = 'var(--color-seal-pendente-bg)';
-
-        if (status === 'Concluída') {
-            displayStatus = 'Concluída';
-            sealColor = 'var(--color-seal-concluida)';
-            sealBg = 'var(--color-seal-concluida-bg)';
-        } else if (status === 'Não executada') {
-            displayStatus = 'Não executada';
-            sealColor = 'var(--color-seal-nao-executada)';
-            sealBg = 'var(--color-seal-nao-executada-bg)';
-        } else if (status === 'Em execução' || status === 'Em Andamento') {
-            // Status declarado pelo coordenador tem precedência sobre o prazo vencido:
-            // quem registrou que está executando já deu satisfação sobre o andamento.
-            displayStatus = 'Em execução';
-        } else if (datePrazo && datePrazo < now) {
-            displayStatus = 'Aguardando parecer';
-            sealColor = 'var(--color-seal-aguardando)';
-            sealBg = 'var(--color-seal-aguardando-bg)';
-        } else if (status === 'Prazo prorrogado') {
-            displayStatus = 'Prazo prorrogado';
-            sealColor = 'var(--color-seal-prorrogado)';
-            sealBg = 'var(--color-seal-prorrogado-bg)';
-        }
-
+        const { rotulo, cor, fundo } = statusExibido(row);
         return (
-            <span className="status-seal" style={{ color: sealColor, background: sealBg }}>
-                {displayStatus}
+            <span className="status-seal" style={{ color: cor, background: fundo }}>
+                {rotulo}
             </span>
         );
     };
@@ -740,10 +850,12 @@ export function Dashboard({ user, onNewRecord, onLogout, onEdit, onShowAlert, on
                                 {DIMENSIONS.map(d => <option key={d} value={d}>{d}</option>)}
                             </select>
 
-                            <select value={selectedResponsavel} onChange={e => { setSelectedResponsavel(e.target.value); setCurrentPage(1); }} aria-label="Filtrar por responsável" className="input-uems text-sm py-2 px-3 w-auto min-w-[200px] max-w-[280px]">
-                                <option value="">Todos os Responsáveis</option>
-                                {responsaveisDisponiveis.map(n => <option key={n} value={n}>{n}</option>)}
+                            <select value={selectedStatus} onChange={e => { setSelectedStatus(e.target.value); setCurrentPage(1); }} aria-label="Filtrar por status" className="input-uems text-sm py-2 px-3 w-auto min-w-[160px]">
+                                <option value="">Todos os Status</option>
+                                {STATUS_FILTRO.map(s => <option key={s} value={s}>{s}</option>)}
                             </select>
+
+                            <FiltroResponsaveis opcoes={responsaveisDisponiveis} selecionados={selectedResponsaveis} onChange={v => { setSelectedResponsaveis(v); setCurrentPage(1); }} />
 
                             <div className="flex-1 min-w-[250px] relative">
                                 <div className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
