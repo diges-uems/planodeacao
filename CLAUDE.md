@@ -21,7 +21,7 @@ textos em português do Brasil.
   implantações → lápis na implantação `AKfycbzyAL5m…` → Versão: **Nova versão**. **Nunca "Nova implantação"**
   (gera outra URL; o site continuaria na antiga e a antiga sem a correção ficaria exposta). Todas se chamam
   "Sem título" — confira pela URL. O repositório só registra; vale o que está publicado.
-- Projeto Apps Script: `1T0B6kJbu_DMjw5aeLJ7bGWSVpcY_24XDxSJqiHluQCGEgPdV8GT_rn8m`, conta `enade@uems.br`,
+- Projeto Apps Script "Plano de Ação - Backend": `1T0B6kJbu_DMjw5aeLJ7bGWSVpcY_24XDxSJqiHluQCGEgPdV8GT_rn8m`, conta `enade@uems.br`,
   planilha `1Ewz43i-0necjcF9q9RniuJDIqruTFHPg62kLh46XZis`. Abas: `CONFIG`, `CURSOS`, `CURSOS_EMAIL`,
   `CONFIG_PRAZOS`, abas de ano (`2026`…, uma tabela por curso), `Log_Acessos`, `Atualizações`, `Exclusões`.
 - Auth: login devolve token HMAC (`gerarToken`/`validarToken`, validade 12h) com `role`
