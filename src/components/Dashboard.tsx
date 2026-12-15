@@ -407,7 +407,8 @@ export function Dashboard({ user, onNewRecord, onLogout, onEdit, onShowAlert, on
             filtered = filtered.filter(d => d.curso === user.courseName);
         } else {
             if (searchCourse) {
-                const searchTerms = searchCourse.toLowerCase().split(' ');
+                // Mesmo tratamento dos dois lados: sem isso "Física" (com acento) nunca casava com "fisica".
+                const searchTerms = sanitizeSearch(searchCourse).split(' ').filter(Boolean);
                 filtered = filtered.filter(d => {
                     const searchSpace = sanitizeSearch(`${d.codigoCurso || ''} ${d.curso || ''}`);
                     return searchTerms.every(term => searchSpace.includes(term));
